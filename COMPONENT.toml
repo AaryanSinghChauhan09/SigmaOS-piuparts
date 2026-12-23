@@ -1,0 +1,17 @@
+[component]
+name = "SigmaOS-piuparts"
+tier = 2
+stability = "scaffold"
+language = "rust"
+license = "GPL-3.0-or-later"
+description = "Package install, upgrade, and purge verification engine for SigmaOS"
+upstream = []
+
+[contract]
+provides = ["piuparts","deb-qa"]
+depends_on = []
+
+[maturity]
+status = "Scaffold"
+test_evidence = "Compiles and passes AAA unit tests"
+next_milestone = "Hardware and runtime integration"
