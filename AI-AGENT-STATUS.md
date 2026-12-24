@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-piuparts
 - **Description:** Package install, upgrade, and purge verification engine for SigmaOS
-- **Implementation:** Rust — 3 source file(s), ~300 LOC
-- **Language:** rust · **Maturity:** Scaffold
+- **Implementation:** Rust — 3 source file(s), ~407 LOC
+- **Language:** rust · **Maturity:** Beta
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** chore: scaffold SigmaOS-piuparts component (2026-12-23)
-- **Working tree:** 12 uncommitted change(s)
+- **Last commit:** Content-hash file snapshots, --ignore/--text CLI (2026-12-24)
+- **Working tree:** clean
 
 ## Connection status
 
@@ -25,11 +25,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 ## What's next
 
-- **Declared maturity:** `Scaffold`
+- **Declared maturity:** `Beta`
 - **Next milestone:** Hardware and runtime integration
-- **Test evidence:** Compiles and passes AAA unit tests
+- **Test evidence:** cargo test: 3 AAA tests (leftover/modified detection, clean-tree, same-size content-hash change); cargo clippy -D warnings clean; cargo fmt --check clean
 - Declared next milestone: Hardware and runtime integration
-- Implement the declared `[contract] provides` surface with real, tested code — no placeholders (see AGENTS.md).
+- Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
 ## AI agent rules for future development
