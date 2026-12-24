@@ -18,12 +18,24 @@ fn diff_snapshots_detects_leftover_and_modified_files_aaa() {
     // Arrange
     let mut base = TreeSnapshot::new();
     base.insert("etc".to_string(), EntryKind::Dir);
-    base.insert("etc/hosts".to_string(), EntryKind::File(120));
+    base.insert(
+        "etc/hosts".to_string(),
+        EntryKind::File { size: 120, hash: 1 },
+    );
 
     let mut post = base.clone();
-    post.insert("etc/hosts".to_string(), EntryKind::File(145));
-    post.insert("var/lib/sigmaos-pkg/state".to_string(), EntryKind::File(10));
-    post.insert("var/log/dpkg.log".to_string(), EntryKind::File(500));
+    post.insert(
+        "etc/hosts".to_string(),
+        EntryKind::File { size: 145, hash: 2 },
+    );
+    post.insert(
+        "var/lib/sigmaos-pkg/state".to_string(),
+        EntryKind::File { size: 10, hash: 3 },
+    );
+    post.insert(
+        "var/log/dpkg.log".to_string(),
+        EntryKind::File { size: 500, hash: 4 },
+    );
 
     // Act
     let report = diff_snapshots(&base, &post, &["var/log/"]);
@@ -50,5 +62,27 @@ fn snapshot_tree_clean_when_identical_aaa() {
 
     // Assert
     assert!(report.is_clean());
-    assert_eq!(snap1.get("usr/bin/demo"), Some(&EntryKind::File(2)));
+    assert!(matches!(
+        snap1.get("usr/bin/demo"),
+        Some(EntryKind::File { size: 2, .. })
+    ));
+}
+
+#[test]
+fn same_size_content_change_is_detected_aaa() {
+    // Arrange: same byte length, different content — size-only diffs miss this.
+    let root_a = temp_dir("hash-a");
+    let root_b = temp_dir("hash-b");
+    fs::write(root_a.join("marker"), b"aaaa").unwrap();
+    fs::write(root_b.join("marker"), b"aaab").unwrap();
+
+    // Act
+    let snap_a = snapshot_tree(&root_a).unwrap();
+    let snap_b = snapshot_tree(&root_b).unwrap();
+    let report = diff_snapshots(&snap_a, &snap_b, &[]);
+    fs::remove_dir_all(&root_a).unwrap();
+    fs::remove_dir_all(&root_b).unwrap();
+
+    // Assert
+    assert_eq!(report.modified_paths, vec!["marker"]);
 }

@@ -13,8 +13,13 @@ use std::path::{Path, PathBuf};
 /// Kind of filesystem entry recorded in a chroot snapshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntryKind {
-    /// Regular file with byte size.
-    File(u64),
+    /// Regular file with byte size and content hash.
+    File {
+        /// Byte size of the file.
+        size: u64,
+        /// Content hash for change detection.
+        hash: u64,
+    },
     /// Directory.
     Dir,
     /// Symbolic link with target string.
@@ -41,6 +46,22 @@ impl PurgeAuditReport {
         self.leftover_paths.is_empty()
             && self.modified_paths.is_empty()
             && self.broken_symlinks.is_empty()
+    }
+
+    /// Render report as human-readable text.
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        out.push_str(&format!("clean: {}\n", self.is_clean()));
+        for (label, items) in [
+            ("leftover", &self.leftover_paths),
+            ("modified", &self.modified_paths),
+            ("broken_symlinks", &self.broken_symlinks),
+        ] {
+            for p in items {
+                out.push_str(&format!("{label}: {p}\n"));
+            }
+        }
+        out
     }
 
     /// Render report as compact JSON.
@@ -84,6 +105,27 @@ pub fn snapshot_tree(root: &Path) -> Result<TreeSnapshot, PiupartsError> {
     Ok(out)
 }
 
+/// FNV-1a content hash for change detection (fast, no crypto needed —
+/// this is a diff marker, not an integrity proof).
+fn hash_file(path: &Path) -> Result<u64, PiupartsError> {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    std::io::copy(&mut fs::File::open(path)?, &mut HashWriter(&mut h))?;
+    Ok(h.finish())
+}
+
+struct HashWriter<'a>(&'a mut std::collections::hash_map::DefaultHasher);
+
+impl std::io::Write for HashWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        std::hash::Hasher::write(self.0, buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 fn walk_dir(base: &Path, current: &Path, out: &mut TreeSnapshot) -> Result<(), PiupartsError> {
     let mut entries: Vec<_> = fs::read_dir(current)?.collect::<Result<_, _>>()?;
     entries.sort_by_key(|e| e.file_name());
@@ -103,7 +145,14 @@ fn walk_dir(base: &Path, current: &Path, out: &mut TreeSnapshot) -> Result<(), P
             out.insert(rel, EntryKind::Dir);
             walk_dir(base, &path, out)?;
         } else {
-            out.insert(rel, EntryKind::File(meta.len()));
+            let hash = hash_file(&path)?;
+            out.insert(
+                rel,
+                EntryKind::File {
+                    size: meta.len(),
+                    hash,
+                },
+            );
         }
     }
     Ok(())

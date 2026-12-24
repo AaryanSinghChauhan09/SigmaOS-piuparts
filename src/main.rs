@@ -9,7 +9,7 @@ use std::process::ExitCode;
 fn print_help() {
     println!(
         "sigmaos-piuparts 0.1.0 — Install/upgrade/purge rootfs verifier\n\
-         Usage: sigmaos-piuparts --baseline DIR --after DIR [--json]"
+         Usage: sigmaos-piuparts --baseline DIR --after DIR [--ignore PREFIX]... [--json|--text]"
     );
 }
 
@@ -22,7 +22,9 @@ fn main() -> ExitCode {
 
     let mut baseline_dir: Option<PathBuf> = None;
     let mut after_dir: Option<PathBuf> = None;
+    let mut ignores: Vec<String> = Vec::new();
     let mut json = false;
+    let mut text = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -30,12 +32,31 @@ fn main() -> ExitCode {
             "--baseline" => {
                 i += 1;
                 baseline_dir = args.get(i).map(PathBuf::from);
+                if baseline_dir.is_none() {
+                    eprintln!("error: --baseline requires a directory");
+                    return ExitCode::from(2);
+                }
             }
             "--after" => {
                 i += 1;
                 after_dir = args.get(i).map(PathBuf::from);
+                if after_dir.is_none() {
+                    eprintln!("error: --after requires a directory");
+                    return ExitCode::from(2);
+                }
+            }
+            "--ignore" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => ignores.push(v.clone()),
+                    None => {
+                        eprintln!("error: --ignore requires a prefix");
+                        return ExitCode::from(2);
+                    }
+                }
             }
             "--json" => json = true,
+            "--text" => text = true,
             other => {
                 eprintln!("error: unknown flag '{other}'");
                 return ExitCode::from(2);
@@ -64,9 +85,12 @@ fn main() -> ExitCode {
         }
     };
 
-    let report = diff_snapshots(&base_snap, &after_snap, &["var/cache/apt/", "var/log/"]);
+    let ignore_refs: Vec<&str> = ignores.iter().map(String::as_str).collect();
+    let report = diff_snapshots(&base_snap, &after_snap, &ignore_refs);
     if json {
         println!("{}", report.to_json());
+    } else if text {
+        print!("{}", report.to_text());
     } else {
         println!(
             "clean={} leftovers={} modified={} broken_symlinks={}",
