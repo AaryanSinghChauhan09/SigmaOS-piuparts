@@ -1,14 +1,85 @@
-//! SigmaOS-piuparts — thin CLI entry point.
-//!
-//! The library lives in `src/lib.rs`; this binary only wires argv/stdout.
+//! CLI entrypoint for `sigmaos-piuparts`.
 
-use sigmaos_piuparts_lib::{Component, ComponentLifecycle};
+#![forbid(unsafe_code)]
 
-fn main() {
-    let mut component = Component::new();
-    if let Err(e) = component.init().and_then(|_| component.run()) {
-        eprintln!("SigmaOS-piuparts: {e}");
-        std::process::exit(1);
+use sigmaos_piuparts_lib::{diff_snapshots, snapshot_tree};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+fn print_help() {
+    println!(
+        "sigmaos-piuparts 0.1.0 — Install/upgrade/purge rootfs verifier\n\
+         Usage: sigmaos-piuparts --baseline DIR --after DIR [--json]"
+    );
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
+        print_help();
+        return ExitCode::SUCCESS;
     }
-    println!("SigmaOS-piuparts: ok");
+
+    let mut baseline_dir: Option<PathBuf> = None;
+    let mut after_dir: Option<PathBuf> = None;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--baseline" => {
+                i += 1;
+                baseline_dir = args.get(i).map(PathBuf::from);
+            }
+            "--after" => {
+                i += 1;
+                after_dir = args.get(i).map(PathBuf::from);
+            }
+            "--json" => json = true,
+            other => {
+                eprintln!("error: unknown flag '{other}'");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let (Some(b), Some(a)) = (baseline_dir, after_dir) else {
+        eprintln!("error: --baseline and --after directories are required");
+        return ExitCode::from(2);
+    };
+
+    let base_snap = match snapshot_tree(&b) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let after_snap = match snapshot_tree(&a) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    let report = diff_snapshots(&base_snap, &after_snap, &["var/cache/apt/", "var/log/"]);
+    if json {
+        println!("{}", report.to_json());
+    } else {
+        println!(
+            "clean={} leftovers={} modified={} broken_symlinks={}",
+            report.is_clean(),
+            report.leftover_paths.len(),
+            report.modified_paths.len(),
+            report.broken_symlinks.len()
+        );
+    }
+
+    if report.is_clean() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
