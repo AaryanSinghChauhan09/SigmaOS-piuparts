@@ -1,9 +1,14 @@
 use pretty_assertions::assert_eq;
-use sigmaos_piuparts_lib::{diff_snapshots, snapshot_tree, EntryKind, TreeSnapshot};
+use sigmaos_piuparts_lib::{
+    audit_dpkg_status, diff_snapshots, parse_dpkg_status, plan_lifecycle, snapshot_tree, EntryKind,
+    LifecycleStage, PiupartsConfig, TreeSnapshot,
+};
 use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-fn temp_dir(label: &str) -> std::path::PathBuf {
+fn temp_dir(label: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -14,7 +19,7 @@ fn temp_dir(label: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn diff_snapshots_detects_leftover_and_modified_files_aaa() {
+fn diff_snapshots_detects_leftover_modified_and_removed_files_aaa() {
     // Arrange
     let mut base = TreeSnapshot::new();
     base.insert("etc".to_string(), EntryKind::Dir);
@@ -22,8 +27,13 @@ fn diff_snapshots_detects_leftover_and_modified_files_aaa() {
         "etc/hosts".to_string(),
         EntryKind::File { size: 120, hash: 1 },
     );
+    base.insert(
+        "usr/share/doc/keep".to_string(),
+        EntryKind::File { size: 10, hash: 9 },
+    );
 
-    let mut post = base.clone();
+    let mut post = TreeSnapshot::new();
+    post.insert("etc".to_string(), EntryKind::Dir);
     post.insert(
         "etc/hosts".to_string(),
         EntryKind::File { size: 145, hash: 2 },
@@ -44,6 +54,7 @@ fn diff_snapshots_detects_leftover_and_modified_files_aaa() {
     assert!(!report.is_clean());
     assert_eq!(report.leftover_paths, vec!["var/lib/sigmaos-pkg/state"]);
     assert_eq!(report.modified_paths, vec!["etc/hosts"]);
+    assert_eq!(report.removed_paths, vec!["usr/share/doc/keep"]);
     assert!(report.to_json().contains("\"clean\":false"));
 }
 
@@ -70,7 +81,7 @@ fn snapshot_tree_clean_when_identical_aaa() {
 
 #[test]
 fn same_size_content_change_is_detected_aaa() {
-    // Arrange: same byte length, different content — size-only diffs miss this.
+    // Arrange
     let root_a = temp_dir("hash-a");
     let root_b = temp_dir("hash-b");
     fs::write(root_a.join("marker"), b"aaaa").unwrap();
@@ -85,4 +96,80 @@ fn same_size_content_change_is_detected_aaa() {
 
     // Assert
     assert_eq!(report.modified_paths, vec!["marker"]);
+}
+
+#[test]
+fn audit_dpkg_status_catches_residual_config_and_leftover_conffile_aaa() {
+    // Arrange
+    let root = temp_dir("status-audit");
+    fs::create_dir_all(root.join("etc")).unwrap();
+    fs::write(root.join("etc/sigmaos-demo.conf"), b"leftover").unwrap();
+    let status = "\
+Package: sigmaos-demo
+Status: deinstall ok config-files
+Version: 0.1.0-1
+Conffiles:
+ /etc/sigmaos-demo.conf abcdefabcdefabcdefabcdefabcdefab
+";
+    let entries = parse_dpkg_status(status);
+
+    // Act
+    let report = audit_dpkg_status(&entries, &root).unwrap();
+    fs::remove_dir_all(&root).unwrap();
+
+    // Assert
+    assert!(!report.is_clean());
+    assert_eq!(report.residual_packages, vec!["sigmaos-demo"]);
+    assert_eq!(report.leftover_conffiles, vec!["/etc/sigmaos-demo.conf"]);
+}
+
+#[test]
+fn plan_lifecycle_includes_upgrade_stage_when_requested_aaa() {
+    // Arrange
+    let cfg = PiupartsConfig {
+        suite: "trixie-sigmaos".into(),
+        deb_paths: vec![PathBuf::from("pool/main/s/sigmaos-doctor_0.1.0_amd64.deb")],
+        upgrade_test: true,
+        skip_minimize: false,
+        warn_on_leftovers: false,
+        dry_run: true,
+    };
+
+    // Act
+    let plan = plan_lifecycle(&cfg).unwrap();
+
+    // Assert
+    assert_eq!(plan.suite, "trixie-sigmaos");
+    assert!(plan.stages.contains(&LifecycleStage::Upgrade));
+    assert!(plan.to_json().contains("\"upgrade_test\":true"));
+}
+
+#[test]
+fn cli_plan_and_failure_path_aaa() {
+    // Arrange
+    let bin = env!("CARGO_BIN_EXE_sigmaos-piuparts");
+
+    // Act
+    let ok = Command::new(bin)
+        .args([
+            "--plan",
+            "--suite",
+            "trixie",
+            "--deb",
+            "demo.deb",
+            "--upgrade-test",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    let bad = Command::new(bin)
+        .args(["--plan", "--suite", "stable", "--deb", "demo.deb"])
+        .output()
+        .unwrap();
+
+    // Assert
+    assert!(ok.status.success());
+    let stdout = String::from_utf8_lossy(&ok.stdout);
+    assert!(stdout.contains("\"suite\":\"trixie\""));
+    assert_eq!(bad.status.code(), Some(2));
 }
