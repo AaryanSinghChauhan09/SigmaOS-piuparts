@@ -74,7 +74,7 @@ Maintainer: SigmaOS Contributors <sigmaos@users.noreply.github.com>
 Section: utils
 Priority: optional
 Depends: libc6
-Description: SigmaOS-piuparts
+Description: Package install, upgrade, and purge verification engine for SigmaOS
  SigmaOS-piuparts — Package install, upgrade, and purge verification engine.
 CTL
 
