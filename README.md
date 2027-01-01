@@ -3,7 +3,7 @@
 - **Description:** Package install, upgrade, and purge verification engine for SigmaOS
 - **Language:** rust · **Maturity:** Beta
 - **Implementation:** Rust crate — 2 source file(s), ~819 non-empty LOC
-- **Tests:** `tests/` present
+- **Tests:** `tests/` present · ships a `.deb` via `scripts/build-deb.sh`
 - **Provides:** `piuparts`, `deb-qa`
 
 ## Next milestone
@@ -20,6 +20,11 @@ cargo test: 3 AAA tests (leftover/modified detection, clean-tree, same-size cont
 cargo build --release
 cargo run --release --
 # or install: cargo install --path .
+```
+
+```sh
+scripts/build-deb.sh        # emits ./<pkg>_<ver>_*.deb
+sudo apt install ./*.deb      # Debian-track install
 ```
 
 ## What's next
