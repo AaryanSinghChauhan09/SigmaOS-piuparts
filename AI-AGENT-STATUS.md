@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-piuparts
 - **Description:** Package install, upgrade, and purge verification engine for SigmaOS
-- **Implementation:** Rust — 3 source file(s), ~407 LOC
+- **Implementation:** Rust — 3 source file(s), ~994 LOC + 2 shell script(s), ~181 LOC
 - **Language:** rust · **Maturity:** Beta
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** skills: add 10-distro parity benchmarks (2026-12-24)
+- **Last commit:** docs(wiki): add _Sidebar.md navigation generated from wiki pages (2027-01-01)
 - **Working tree:** clean
 
 ## Connection status
@@ -19,7 +19,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-piuparts.git
 - **Unpushed commits:** 0
 - **Registry:** declared in COMPONENTS.toml
-- **Interconnect:** **MISSING** `tools-sigmaos.sh`
+- **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** piuparts, deb-qa
 - **Depends on:** —
 
