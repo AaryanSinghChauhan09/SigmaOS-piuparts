@@ -1,6 +1,7 @@
 ## SigmaOS-piuparts
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-piuparts — Development Plan
 - [PIUPARTS_Wiki](PIUPARTS_Wiki.md) — SigmaOS-piuparts Component Wiki
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-piuparts — Regression Matrix
 - [SIGMAOS-PIUPARTS_Wiki](SIGMAOS-PIUPARTS_Wiki.md) — SigmaOS-SigmaOS-piuparts Component Wiki
