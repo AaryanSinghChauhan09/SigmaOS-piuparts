@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# DEP-8 smoke test for the installed sigmaos-piuparts payload.
+#
+# Runs the real CLI surface offline: help/usage handling, usage-error exit
+# code, tree-diff leftover detection, dpkg status auditing, and (when
+# dpkg-deb is available) lifecycle plan reporting against a real throwaway
+# .deb. SIGMAOS_PIUPARTS_BIN lets the same script run against a locally
+# built binary instead of the installed /usr/bin/sigmaos-piuparts.
+set -euo pipefail
+
+BIN="${SIGMAOS_PIUPARTS_BIN:-/usr/bin/sigmaos-piuparts}"
+command -v "$BIN" >/dev/null || { echo "smoke: binary not found: $BIN" >&2; exit 1; }
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+# Usage contract: --help exits 0 on stdout, unknown flags exit 2.
+"$BIN" --help >/dev/null
+if "$BIN" --definitely-not-a-flag >/dev/null 2>&1; then
+    echo "smoke: unknown flag should exit nonzero" >&2
+    exit 1
+fi
+
+# Tree-diff contract: a file added after the baseline must fail the audit
+# (piuparts semantics: findings are failures) and name the leftover; the
+# clean comparison exits 0; --ignore suppresses the ignored prefix.
+BASE="$WORK/baseline"; AFTER="$WORK/after"
+mkdir -p "$BASE/etc" "$AFTER/etc" "$AFTER/var/lib"
+printf 'keep\n' > "$BASE/etc/keep.conf"; printf 'keep\n' > "$AFTER/etc/keep.conf"
+printf 'new\n' > "$AFTER/var/lib/leftover.state"
+if out="$("$BIN" --baseline "$BASE" --after "$AFTER" --json)"; then
+    echo "smoke: leftover diff should exit nonzero: $out" >&2
+    exit 1
+fi
+[[ "$out" == *'leftover.state'* ]] || { echo "smoke: leftover not reported: $out" >&2; exit 1; }
+out="$("$BIN" --baseline "$BASE" --after "$AFTER" --ignore var --json)" \
+    || { echo "smoke: ignored leftover diff failed: $out" >&2; exit 1; }
+[[ "$out" != *'leftover.state'* ]] || { echo "smoke: ignored leftover still reported: $out" >&2; exit 1; }
+out="$("$BIN" --baseline "$BASE" --after "$BASE" --json)" \
+    || { echo "smoke: clean diff should exit zero: $out" >&2; exit 1; }
+
+# Status-audit contract: residual-config entries are reported and fail the
+# run; a clean status file passes.
+STATUS="$WORK/status"
+cat > "$STATUS" <<'EOF'
+Package: sigmaos-sample
+Status: deinstall ok config-files
+Architecture: all
+EOF
+ROOT="$WORK/root"
+mkdir -p "$ROOT"
+if "$BIN" --check-status "$STATUS" --root "$ROOT" --json >/dev/null 2>&1; then
+    echo "smoke: residual config should fail the audit" >&2
+    exit 1
+fi
+cat > "$STATUS" <<'EOF'
+Package: sigmaos-sample
+Status: install ok installed
+Architecture: all
+EOF
+"$BIN" --check-status "$STATUS" --root "$ROOT" --json \
+    | grep -q '"clean":true' || { echo "smoke: clean audit not reported" >&2; exit 1; }
+
+# Lifecycle plan contract: --plan stays a dry run and reports the pinned
+# suite plus the staged .deb list.
+if command -v dpkg-deb >/dev/null; then
+    STAGE="$WORK/debstage/DEBIAN"
+    mkdir -p "$STAGE" "$WORK/debstage/usr/bin"
+    printf 'Package: sigmaos-sample\nVersion: 0.1.0-1\nArchitecture: all\nMaintainer: SigmaOS Contributors <sigmaos@users.noreply.github.com>\nDescription: smoke sample package\n' > "$STAGE/control"
+    dpkg-deb --build --root-owner-group "$WORK/debstage" "$WORK/sigmaos-sample_0.1.0-1_all.deb" >/dev/null
+    plan="$("$BIN" --plan --suite trixie --deb "$WORK/sigmaos-sample_0.1.0-1_all.deb" --json)"
+    [[ "$plan" == *'"suite":"trixie"'* ]] || { echo "smoke: plan suite missing: $plan" >&2; exit 1; }
+    [[ "$plan" == *'sigmaos-sample_0.1.0-1_all.deb'* ]] || { echo "smoke: plan deb missing: $plan" >&2; exit 1; }
+fi
+
+echo "smoke: sigmaos-piuparts DEP-8 smoke passed"

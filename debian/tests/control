@@ -1,0 +1,3 @@
+Tests: smoke
+Depends: @, dpkg-deb
+Restrictions: needs-recommends

@@ -1,6 +1,6 @@
 # SigmaOS-piuparts — Status, Connections & AI Agent Rules
 
-> **Last Inspected:** 2026-12-23 · **License:** `GPL-3.0-or-later` · **Maturity:** `Scaffold`
+> **Last Inspected:** 2027-01-02 · **License:** `GPL-3.0-or-later` · **Maturity:** `Beta`
 
 ## 1. Current Working Status
 
@@ -26,7 +26,7 @@
 
 - **Declared maturity:** `Beta`
 - **Next milestone:** Hardware and runtime integration
-- **Test evidence:** cargo test: 3 AAA tests (leftover/modified detection, clean-tree, same-size content-hash change); cargo clippy -D warnings clean; cargo fmt --check clean
+- **Test evidence:** cargo test: 3 AAA tests (leftover/modified detection, clean-tree, same-size content-hash change); cargo clippy -D warnings clean; cargo fmt --check clean; DEP-8 smoke (`debian/tests/smoke`, run via `tests/dep8_smoke.sh`) and byte-identical double-build with pinned `SOURCE_DATE_EPOCH` + `.buildinfo` record (`tests/reproducible-deb.sh`)
 - Declared next milestone: Hardware and runtime integration
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).

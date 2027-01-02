@@ -13,5 +13,5 @@ depends_on = []
 
 [maturity]
 status = "Beta"
-test_evidence = "cargo test: 3 AAA tests (leftover/modified detection, clean-tree, same-size content-hash change); cargo clippy -D warnings clean; cargo fmt --check clean"
-next_milestone = "Hardware and runtime integration"
+test_evidence = "cargo test: 3 AAA tests (leftover/modified detection, clean-tree, same-size content-hash change); DEP-8 smoke via debian/tests/smoke + tests/dep8_smoke.sh; byte-identical double-build with pinned SOURCE_DATE_EPOCH and .buildinfo record via tests/reproducible-deb.sh"
+next_milestone = "Run the shipped DEP-8 suite inside a pinned clean-room trixie container in CI and add arm64 cross-build parity"

@@ -55,3 +55,12 @@ jobs:
         run: cargo build --release
       - name: Test
         run: cargo test --all-targets
+
+      - name: Shell syntax check
+        run: bash -n scripts/build-deb.sh debian/tests/smoke tests/dep8_smoke.sh tests/reproducible-deb.sh
+
+      - name: DEP-8 smoke (release binary)
+        run: bash tests/dep8_smoke.sh
+
+      - name: Reproducible .deb + .buildinfo record
+        run: bash tests/reproducible-deb.sh

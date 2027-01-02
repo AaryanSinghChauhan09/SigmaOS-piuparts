@@ -32,6 +32,20 @@ if [[ -z "$VERSION" ]]; then
     exit 1
 fi
 
+# Deterministic build metadata: honour SOURCE_DATE_EPOCH when set;
+# otherwise pin the epoch to the top debian/changelog entry date so
+# repeated builds of the same version stay byte-identical (staged mtimes,
+# changelog trailer, and the emitted .buildinfo report).
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+    if command -v dpkg-parsechangelog >/dev/null; then
+        CHANGELOG_RAW_DATE="$(dpkg-parsechangelog -l debian/changelog -S Date)"
+    else
+        CHANGELOG_RAW_DATE="$(awk '/^ -- /{sub(/^.*  +/,""); print; exit}' debian/changelog)"
+    fi
+    SOURCE_DATE_EPOCH="$(date -u -d "${CHANGELOG_RAW_DATE:-1970-01-01 00:00:00 +0000}" +%s)"
+    export SOURCE_DATE_EPOCH
+fi
+
 if [[ -n "${SIGMAOS_DEB_ARCH:-}" ]]; then
     ARCH="$SIGMAOS_DEB_ARCH"
 else
@@ -72,7 +86,7 @@ install -m 644 debian/copyright \
     printf '%s (%s) trixie-sigmaos; urgency=medium\n\n' "sigmaos-piuparts" "$VERSION"
     printf '  * Initial SigmaOS overlay packaging.\n\n'
     printf ' -- SigmaOS Contributors <sigmaos@users.noreply.github.com>  %s\n' \
-        "$(date -u '+%a, %d %b %Y %H:%M:%S %z')"
+        "        "$(date -u -d "@${SOURCE_DATE_EPOCH}" '+%a, %d %b %Y %H:%M:%S +0000')""
 } | gzip -9n > "${STAGE}/usr/share/doc/sigmaos-piuparts/changelog.Debian.gz"
 gzip -9 -n -c debian/changelog \
     > "${STAGE}/usr/share/doc/sigmaos-piuparts/changelog.gz"
@@ -123,5 +137,24 @@ find "$STAGE" -type f -exec chmod 0644 {} +
 for _bindir in "$STAGE"/usr/bin "$STAGE"/usr/sbin "$STAGE"/usr/libexec "$STAGE"/usr/local/bin; do
     [ -d "$_bindir" ] && find "$_bindir" -type f -exec chmod 0755 {} +
 done
+find "$STAGE" -exec touch -d "@${SOURCE_DATE_EPOCH}" {} +
 dpkg-deb --build -Zxz --root-owner-group "$STAGE" "$DEB" >/dev/null
+
+# Reproducibility record: a .buildinfo-style sidecar carrying the pinned
+# epoch, build architecture, and the payload checksum so overlay publishing
+# can prove determinism without re-running the build.
+{
+    printf 'Format: 1.0-SigmaOS\n'
+    printf 'Source: SigmaOS-piuparts\n'
+    printf 'Binary: sigmaos-piuparts\n'
+    printf 'Version: %s\n' "$VERSION"
+    printf 'Architecture: %s\n' "$ARCH"
+    printf 'Build-Date: %s\n' "$(date -u -d "@${SOURCE_DATE_EPOCH}" '+%a, %d %b %Y %H:%M:%S +0000')"
+    printf 'Build-Path: /build/SigmaOS-piuparts\n'
+    printf 'Checksums-Sha256:\n'
+    printf ' %s %s sigmaos-piuparts_%s_%s.deb\n' \
+        "$(sha256sum "$DEB" | awk '{print $1}')" "$(stat -c '%s' "$DEB")" "$VERSION" "$ARCH"
+    printf 'Environment:\n'
+    printf ' SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
+} > "${OUT}/sigmaos-piuparts_${VERSION}_${ARCH}.buildinfo"
 echo "$DEB"
